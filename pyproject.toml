@@ -1,7 +1,7 @@
 [project]
 name = "breaking-news-geopolitical-shock-impact-on-market"
 version = "0.1.0"
-description = "Add your description here"
+description = "Quantifying and predicting market volatility shocks from breaking geopolitical and macro news using FinBERT, LightGBM, DuckDB, and MCP."
 readme = "README.md"
 authors = [
     { name = "Shubham", email = "sshinde5930@gmail.com" }
