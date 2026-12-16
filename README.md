@@ -1,6 +1,6 @@
 # Breaking-News-Geopolitical-Shock-Impact-on-Market
 
-Quantifying and predicting how breaking geopolitical and macroeconomic news drives market volatility shocks using NLP (`ProsusAI/finbert` + `all-MiniLM-L6-v2`), point-in-time event alignment in DuckDB, a purged walk-forward LightGBM classifier, and a live Model Context Protocol (MCP) intelligence server.
+Quantifying and predicting how breaking geopolitical and macroeconomic news drives market volatility shocks using NLP (`ProsusAI/finbert` + `all-MiniLM-L6-v2`), point-in-time event alignment in DuckDB, a purged walk-forward LightGBM classifier, a Model Context Protocol (MCP) intelligence server, and a live polling/alerting daemon.
 
 ## Architecture & Pipeline
 
@@ -29,19 +29,24 @@ Quantifying and predicting how breaking geopolitical and macroeconomic news driv
    - Evaluates a 3-class LightGBM classifier across 4 walk-forward folds with a 60-minute embargo, reporting out-of-fold classification metrics and combined Shock vs. Noise PR-AUC.
    - Fits the final model on all `model_features` and saves the artifact to `data/shock_lgbm.joblib`.
 
-6. **Live MCP Server & Orchestrator** ([mcp_server.py](src/breaking_news_geopolitical_shock_impact_on_market/mcp_server.py), [live_orchestrator.py](src/breaking_news_geopolitical_shock_impact_on_market/live_orchestrator.py))
+6. **MCP Server & Live Orchestrator** ([mcp_server.py](src/breaking_news_geopolitical_shock_impact_on_market/mcp_server.py), [live_orchestrator.py](src/breaking_news_geopolitical_shock_impact_on_market/live_orchestrator.py))
    - `mcp_server.py` exposes `GeopoliticalShockEngine` via `FastMCP` with three tools:
      - `get_market_microstructure`: Live 5m ATR%, volume ratio, and top-20 order book bid/ask imbalance.
      - `verify_breaking_headline`: Cross-checks GDELT DOC 2.0 over the past 6 hours for multi-source domain confirmation.
      - `find_historical_analogs`: Retrieves top-K semantically similar historical headlines and their realized 60-minute market impact from DuckDB.
-   - `live_orchestrator.py` connects to the MCP server over stdio, runs the LightGBM gatekeeper (`SHOCK_THRESHOLD = 0.10`), and triggers source verification + historical analog lookup when a shock is detected.
+   - `live_orchestrator.py` preloads FinBERT and the LightGBM artifact at module level for sub-second scoring, connects to `mcp_server.py` over stdio via `uv`, runs the ML gatekeeper (`SHOCK_THRESHOLD = 0.35` by default), and returns a structured briefing dictionary with source verification and historical analogs when triggered.
+
+7. **Live Polling & Telegram Alert Daemon** ([live_daemon.py](src/breaking_news_geopolitical_shock_impact_on_market/live_daemon.py))
+   - Polls GDELT DOC 2.0 every 60 seconds (`timespan="30m"`, `maxrecords=15`) for new matching headlines.
+   - Deduplicates URLs via the `seen_headlines` table in DuckDB and computes live 24-hour cosine novelty (`all-MiniLM-L6-v2`) and 10-minute velocity against recent headlines.
+   - Invokes `run_mcp_investigation` (`threshold=0.35`); when a shock is triggered, persists the briefing to the `shock_alerts` table in DuckDB and dispatches a Markdown alert via the Telegram Bot API.
 
 ## Project Structure
 
 ```text
 .
 ├── data/
-│   ├── shock_engine.duckdb   # DuckDB database (raw_news, market_bars, training_events, model_features)
+│   ├── shock_engine.duckdb   # DuckDB database (raw_news, market_bars, training_events, model_features, seen_headlines, shock_alerts)
 │   └── shock_lgbm.joblib     # Trained LightGBM model artifact
 ├── src/
 │   └── breaking_news_geopolitical_shock_impact_on_market/
@@ -52,7 +57,8 @@ Quantifying and predicting how breaking geopolitical and macroeconomic news driv
 │       ├── extract_nlp.py
 │       ├── train_model.py
 │       ├── mcp_server.py
-│       └── live_orchestrator.py
+│       ├── live_orchestrator.py
+│       └── live_daemon.py
 ├── pyproject.toml
 ├── uv.lock
 └── README.md
@@ -64,6 +70,13 @@ Requires Python `>=3.13` and [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
+```
+
+For Telegram alert delivery in `live_daemon.py`, set the following environment variables (optional; alerts are still logged to DuckDB if omitted):
+
+```bash
+export TELEGRAM_BOT_TOKEN="your-bot-token"
+export TELEGRAM_CHAT_ID="your-chat-id"
 ```
 
 ## Usage
@@ -80,13 +93,19 @@ uv run python -m breaking_news_geopolitical_shock_impact_on_market.extract_nlp
 uv run python -m breaking_news_geopolitical_shock_impact_on_market.train_model
 ```
 
-### 2. Run the Live MCP Investigation
+### 2. Run the Live Polling & Alert Daemon
 
 ```bash
-uv run python src/breaking_news_geopolitical_shock_impact_on_market/live_orchestrator.py
+uv run python -m breaking_news_geopolitical_shock_impact_on_market.live_daemon
 ```
 
-### 3. Run the MCP Server Standalone
+### 3. Run a Single Live MCP Investigation
+
+```bash
+uv run python -m breaking_news_geopolitical_shock_impact_on_market.live_orchestrator
+```
+
+### 4. Run the MCP Server Standalone
 
 ```bash
 uv run python src/breaking_news_geopolitical_shock_impact_on_market/mcp_server.py
