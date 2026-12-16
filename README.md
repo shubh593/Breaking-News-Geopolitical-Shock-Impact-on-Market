@@ -72,11 +72,15 @@ Requires Python `>=3.13` and [`uv`](https://docs.astral.sh/uv/).
 uv sync
 ```
 
-For Telegram alert delivery in `live_daemon.py`, set the following environment variables (optional; alerts are still logged to DuckDB if omitted):
+For Telegram alert delivery in `live_daemon.py`, copy `.env.example` to `.env` (which is gitignored) and fill in your credentials, or set environment variables directly (optional; alerts are still logged to DuckDB if omitted):
 
 ```bash
-export TELEGRAM_BOT_TOKEN="your-bot-token"
-export TELEGRAM_CHAT_ID="your-chat-id"
+cp .env.example .env
+```
+
+```env
+TELEGRAM_BOT_TOKEN=your-telegram-bot-token
+TELEGRAM_CHAT_ID=your-telegram-chat-id
 ```
 
 ## Usage

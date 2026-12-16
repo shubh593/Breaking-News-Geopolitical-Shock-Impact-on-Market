@@ -3,6 +3,7 @@ import json
 import os
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 import duckdb
 import numpy as np
 import requests
@@ -10,12 +11,27 @@ from sentence_transformers import SentenceTransformer
 
 from breaking_news_geopolitical_shock_impact_on_market.live_orchestrator import run_mcp_investigation
 
+
+def _load_dotenv(env_path: Path = Path(".env")) -> None:
+    """Load key=value pairs from a local .env file without overriding existing env vars."""
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
+
 DB_PATH = "data/shock_engine.duckdb"
 GDELT_URL = "https://api.gdeltproject.org/api/v2/doc/doc"
 QUERY = '(sanctions OR "interest rate" OR "central bank" OR inflation OR ceasefire OR "oil supply" OR tariff) sourcelang:english'
 
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "9089362382:AAEuFxlV-rDmKxtuTaNd50kWXs4fJIvKyjY")
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "5645382857")
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 _EMBEDDER = SentenceTransformer("all-MiniLM-L6-v2")
 
